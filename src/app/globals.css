@@ -273,11 +273,176 @@
 
   /* Textura sutil para fondos oscuros */
   .bg-texture-grid {
-    background-image: 
+    background-image:
       linear-gradient(to right, rgba(255,255,255,0.03) 1px, transparent 1px),
       linear-gradient(to bottom, rgba(255,255,255,0.03) 1px, transparent 1px);
     background-size: 32px 32px;
   }
+
+  /* ============================================================= *
+   * Rediseño landing v2 — motion liviano + tratamiento editorial
+   * ============================================================= */
+
+  /* Reveal on-scroll (lo dispara el componente <Reveal/> con .is-in) */
+  .reveal {
+    opacity: 0;
+    transform: translateY(var(--reveal-y, 26px));
+    transition:
+      opacity 0.8s cubic-bezier(0.16, 1, 0.3, 1),
+      transform 0.8s cubic-bezier(0.16, 1, 0.3, 1);
+    transition-delay: var(--reveal-delay, 0ms);
+    will-change: opacity, transform;
+  }
+  .reveal.is-in {
+    opacity: 1;
+    transform: none;
+  }
+
+  /* Tilt 3D (perspectiva CSS, controlado por JS vía variables) */
+  .tilt {
+    transform: perspective(1000px) rotateX(var(--rx, 0deg)) rotateY(var(--ry, 0deg))
+      scale(var(--ts, 1));
+    transition: transform 0.35s cubic-bezier(0.16, 1, 0.3, 1);
+    transform-style: preserve-3d;
+  }
+  .tilt-glare {
+    position: absolute;
+    inset: 0;
+    border-radius: inherit;
+    pointer-events: none;
+    opacity: var(--glare, 0);
+    transition: opacity 0.35s ease;
+    background: radial-gradient(
+      260px circle at var(--mx, 50%) var(--my, 50%),
+      rgba(255, 255, 255, 0.18),
+      transparent 60%
+    );
+    mix-blend-mode: screen;
+  }
+
+  /* Botón / elemento magnético */
+  .magnetic {
+    transition: transform 0.3s cubic-bezier(0.16, 1, 0.3, 1);
+    will-change: transform;
+  }
+
+  /* Spotlight que sigue el cursor dentro de una sección */
+  .spotlight-layer {
+    background: radial-gradient(
+      600px circle at var(--mx, 50%) var(--my, 28%),
+      hsl(199 89% 55% / 0.16),
+      transparent 55%
+    );
+    opacity: 0;
+    transition: opacity 0.6s ease;
+  }
+  .spotlight-host:hover .spotlight-layer {
+    opacity: 1;
+  }
+
+  /* Duotono editorial para fotos (filtro SVG definido en el árbol) */
+  .duotone {
+    filter: url(#apex-duo);
+  }
+
+  /* Aurora animada: gradientes radiales en movimiento, sin blur pesado */
+  @keyframes aurora-a {
+    0%,
+    100% {
+      transform: translate3d(-6%, -4%, 0) scale(1);
+    }
+    50% {
+      transform: translate3d(8%, 6%, 0) scale(1.18);
+    }
+  }
+  @keyframes aurora-b {
+    0%,
+    100% {
+      transform: translate3d(6%, 8%, 0) scale(1.12);
+    }
+    50% {
+      transform: translate3d(-9%, -7%, 0) scale(1);
+    }
+  }
+  .aurora-a {
+    animation: aurora-a 20s ease-in-out infinite;
+  }
+  .aurora-b {
+    animation: aurora-b 26s ease-in-out infinite;
+  }
+
+  /* Texto con degradé celeste */
+  .text-gradient-cyan {
+    background: linear-gradient(
+      100deg,
+      #ffffff 8%,
+      hsl(199 89% 62%) 52%,
+      hsl(199 95% 74%) 92%
+    );
+    -webkit-background-clip: text;
+    background-clip: text;
+    color: transparent;
+  }
+
+  /* Superficie glass */
+  .glass {
+    background: hsl(220 40% 10% / 0.55);
+    backdrop-filter: blur(14px);
+    -webkit-backdrop-filter: blur(14px);
+    border: 1px solid rgba(255, 255, 255, 0.1);
+  }
+
+  /* Indicador de scroll (punto que cae) */
+  @keyframes scroll-cue {
+    0% {
+      transform: translateY(0);
+      opacity: 0;
+    }
+    35% {
+      opacity: 1;
+    }
+    70% {
+      transform: translateY(10px);
+      opacity: 0;
+    }
+    100% {
+      opacity: 0;
+    }
+  }
+  .scroll-cue-dot {
+    animation: scroll-cue 1.9s ease-in-out infinite;
+  }
+
+  /* Pulso "en vivo" */
+  @keyframes live-pulse {
+    0%,
+    100% {
+      opacity: 1;
+    }
+    50% {
+      opacity: 0.4;
+    }
+  }
+  .live-pulse {
+    animation: live-pulse 1.6s ease-in-out infinite;
+  }
+}
+
+/* Congelar motion para capturas deterministas (lo activa el script de captura) */
+.capture-freeze *,
+.capture-freeze *::before,
+.capture-freeze *::after {
+  animation: none !important;
+  transition: none !important;
+}
+.capture-freeze .reveal {
+  opacity: 1 !important;
+  transform: none !important;
+}
+.capture-freeze [data-parallax],
+.capture-freeze .tilt,
+.capture-freeze .magnetic {
+  transform: none !important;
 }
 
 /* Accesibilidad: respetar quien pide menos movimiento. */
@@ -292,5 +457,16 @@
   }
   .stagger-children > * {
     opacity: 1;
+  }
+  .reveal {
+    opacity: 1 !important;
+    transform: none !important;
+    transition: none !important;
+  }
+  .aurora-a,
+  .aurora-b,
+  .scroll-cue-dot,
+  .live-pulse {
+    animation: none !important;
   }
 }

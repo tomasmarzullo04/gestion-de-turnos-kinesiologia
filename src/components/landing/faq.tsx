@@ -1,4 +1,5 @@
 import { Plus } from "lucide-react";
+import { Reveal } from "@/components/landing/motion";
 
 /**
  * FAQ — sección CLARA, accesible, sin JS (native <details>). Respuestas reales
@@ -36,14 +37,14 @@ export function Faq() {
   return (
     <section id="faq" className="bg-[#F4F7FA] py-20 text-[#0A0E17] md:py-28 scroll-mt-24">
       <div className="container max-w-[820px]">
-        <div className="mb-10 text-center md:mb-14">
+        <Reveal className="mb-10 text-center md:mb-14">
           <span className="text-[0.7rem] font-semibold uppercase tracking-[0.24em] text-secondary">
             Preguntas frecuentes
           </span>
           <h2 className="mt-4 font-display text-[clamp(1.9rem,4vw,2.75rem)] font-bold leading-[1.1] tracking-tight text-balance">
             Todo lo que necesitás saber
           </h2>
-        </div>
+        </Reveal>
 
         <div className="divide-y divide-black/10 border-y border-black/10">
           {FAQS.map((item) => (

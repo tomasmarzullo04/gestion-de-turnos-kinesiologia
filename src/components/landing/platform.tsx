@@ -1,10 +1,11 @@
 import { CalendarCheck, Clock, ShieldCheck, Users } from "lucide-react";
+import { Reveal, Tilt } from "@/components/landing/motion";
 
 /**
  * PLATAFORMA — muestra el componente tecnológico real (reservas + cupos en vivo)
- * con un mockup FIEL de la UI dentro de un marco de celular, junto a 4 beneficios
- * reales. El mockup recrea la interfaz real del sistema de reservas (sin datos de
- * clientes); si se dispone de capturas reales del sistema, reemplazan al mockup.
+ * con un mockup FIEL de la UI dentro de un marco de celular (tilt 3D), junto a 4
+ * beneficios reales. El mockup recrea la interfaz real del sistema de reservas
+ * (sin datos de clientes); si se dispone de capturas reales, reemplazan al mockup.
  */
 
 const BENEFITS = [
@@ -31,17 +32,22 @@ const SLOTS = [
 
 export function Platform() {
   return (
-    <section id="beneficios" className="relative overflow-hidden bg-[#070B12] py-20 text-white md:py-28 scroll-mt-24">
-      {/* Glow celeste con gradiente (sin blur pesado) */}
+    <section id="beneficios" className="relative overflow-hidden bg-[#05070D] py-20 text-white md:py-28 scroll-mt-24">
+      {/* Aurora celeste (gradientes, sin blur pesado) */}
       <div
         aria-hidden
-        className="pointer-events-none absolute right-[-10%] top-1/3 h-[480px] w-[480px] rounded-full"
-        style={{ background: "radial-gradient(circle, hsl(199 89% 48% / 0.16), transparent 60%)" }}
+        className="aurora-a pointer-events-none absolute right-[-10%] top-1/4 h-[480px] w-[480px] rounded-full"
+        style={{ background: "radial-gradient(circle, hsl(199 89% 48% / 0.16), transparent 62%)" }}
+      />
+      <div
+        aria-hidden
+        className="aurora-b pointer-events-none absolute left-[-12%] bottom-[-8%] h-[420px] w-[420px] rounded-full"
+        style={{ background: "radial-gradient(circle, hsl(214 90% 42% / 0.14), transparent 64%)" }}
       />
       <div className="container relative max-w-[1240px]">
         <div className="grid items-center gap-14 lg:grid-cols-2 lg:gap-16">
           {/* Texto + beneficios */}
-          <div className="order-2 lg:order-1">
+          <Reveal y={24} className="order-2 lg:order-1">
             <span className="text-[0.7rem] font-semibold uppercase tracking-[0.24em] text-secondary">
               La plataforma
             </span>
@@ -54,8 +60,8 @@ export function Platform() {
             </p>
 
             <div className="mt-9 grid gap-x-6 gap-y-7 sm:grid-cols-2">
-              {BENEFITS.map((b) => (
-                <div key={b.title} className="flex gap-4">
+              {BENEFITS.map((b, i) => (
+                <Reveal key={b.title} delay={i * 80} className="flex gap-4">
                   <span className="mt-0.5 inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-white/5 text-secondary ring-1 ring-inset ring-white/10">
                     <b.icon className="h-5 w-5" />
                   </span>
@@ -63,14 +69,14 @@ export function Platform() {
                     <h3 className="font-semibold">{b.title}</h3>
                     <p className="mt-1 text-sm leading-relaxed text-white/55">{b.text}</p>
                   </div>
-                </div>
+                </Reveal>
               ))}
             </div>
-          </div>
+          </Reveal>
 
-          {/* Mockup de celular con la UI de reservas */}
-          <div className="order-1 flex justify-center lg:order-2 lg:justify-end">
-            <div className="relative w-full max-w-[320px]">
+          {/* Mockup de celular con la UI de reservas (tilt 3D) */}
+          <Reveal y={36} delay={120} className="order-1 flex justify-center lg:order-2 lg:justify-end">
+            <Tilt max={9} scale={1.02} glare className="w-full max-w-[320px]">
               <div className="rounded-[2.5rem] border border-white/15 bg-[#0E1422] p-3 shadow-2xl shadow-black/60">
                 <div className="overflow-hidden rounded-[2rem] bg-[#0A0E17] ring-1 ring-white/10">
                   {/* Barra superior */}
@@ -117,7 +123,7 @@ export function Platform() {
                           <span
                             className={`text-xs font-medium ${
                               s.full ? "text-white/40" : "text-secondary"
-                            }`}
+                            } ${s.active ? "live-pulse" : ""}`}
                           >
                             {s.left}
                           </span>
@@ -136,8 +142,8 @@ export function Platform() {
                   </div>
                 </div>
               </div>
-            </div>
-          </div>
+            </Tilt>
+          </Reveal>
         </div>
       </div>
     </section>

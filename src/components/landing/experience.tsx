@@ -1,10 +1,11 @@
 import Image from "next/image";
 import { Dumbbell, Heart, Plus } from "lucide-react";
+import { Reveal, Tilt } from "@/components/landing/motion";
 
 /**
  * EXPERIENCIA — sección CLARA (respiro frente al hero oscuro). Comunica el pilar
- * central de APEX: entrenamiento + recuperación integrados. Foto protagonista +
- * dos pilares conectados por un "+" celeste (no dos fotos sueltas lado a lado).
+ * central de APEX: entrenamiento + recuperación integrados. Foto protagonista
+ * (duotono + tilt) + dos pilares conectados por un "+" celeste.
  */
 export function Experience() {
   return (
@@ -15,27 +16,29 @@ export function Experience() {
       <div className="container max-w-[1240px]">
         <div className="grid items-center gap-10 lg:grid-cols-2 lg:gap-16">
           {/* Foto protagonista */}
-          <div className="relative order-2 aspect-[4/5] overflow-hidden rounded-3xl border border-black/5 shadow-e3 lg:order-1">
-            <Image
-              src="/images/apex-recovery-session.jpeg"
-              alt="Sesión de recuperación y entrenamiento guiado en APEX"
-              fill
-              sizes="(max-width: 1024px) 100vw, 50vw"
-              className="object-cover"
-            />
-            <div aria-hidden className="absolute inset-0 bg-gradient-to-t from-black/70 via-black/10 to-transparent" />
-            <div className="absolute bottom-6 left-6 text-white">
-              <p className="text-xs font-semibold uppercase tracking-widest text-secondary">
-                Entrenamiento guiado
-              </p>
-              <p className="mt-1 font-display text-lg font-bold">
-                Un entorno para el alto rendimiento
-              </p>
-            </div>
-          </div>
+          <Reveal y={32} className="order-2 lg:order-1">
+            <Tilt max={6} glare className="relative aspect-[4/5] overflow-hidden rounded-3xl border border-black/5 shadow-e3">
+              <Image
+                src="/images/apex-recovery-session.jpeg"
+                alt="Sesión de recuperación y entrenamiento guiado en APEX"
+                fill
+                sizes="(max-width: 1024px) 100vw, 50vw"
+                className="duotone object-cover"
+              />
+              <div aria-hidden className="absolute inset-0 bg-gradient-to-t from-[#05070D]/85 via-[#05070D]/10 to-transparent" />
+              <div className="absolute bottom-6 left-6 text-white">
+                <p className="text-xs font-semibold uppercase tracking-widest text-secondary">
+                  Entrenamiento guiado
+                </p>
+                <p className="mt-1 font-display text-lg font-bold">
+                  Un entorno para el alto rendimiento
+                </p>
+              </div>
+            </Tilt>
+          </Reveal>
 
           {/* Texto + pilares conectados */}
-          <div className="order-1 lg:order-2">
+          <Reveal y={24} delay={120} className="order-1 lg:order-2">
             <span className="text-[0.7rem] font-semibold uppercase tracking-[0.24em] text-secondary">
               Experiencia
             </span>
@@ -65,7 +68,7 @@ export function Experience() {
                 text="Recovery, kinesiología y bienestar para sostener el progreso."
               />
             </div>
-          </div>
+          </Reveal>
         </div>
       </div>
     </section>
@@ -82,7 +85,7 @@ function Pillar({
   text: string;
 }) {
   return (
-    <div className="flex-1 rounded-2xl border border-black/10 bg-white p-6 shadow-e1">
+    <div className="flex-1 rounded-2xl border border-black/10 bg-white p-6 shadow-e1 transition-shadow duration-300 hover:shadow-e2">
       <span className="inline-flex h-11 w-11 items-center justify-center rounded-xl bg-[#0A0E17] text-white">
         <Icon className="h-5 w-5" />
       </span>
