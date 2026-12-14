@@ -218,16 +218,42 @@
     animation: marquee 18s linear infinite;
   }
 
+  /* Variante lenta para la banda de identidad de la landing (separador sobrio). */
+  .animate-marquee-slow {
+    animation: marquee 42s linear infinite;
+  }
+
   @media (hover: hover) and (pointer: fine) {
-    .animate-marquee:hover {
+    .animate-marquee:hover,
+    .animate-marquee-slow:hover {
       animation-play-state: paused;
     }
   }
 
   @media (prefers-reduced-motion: reduce) {
-    .animate-marquee {
+    .animate-marquee,
+    .animate-marquee-slow {
       animation-play-state: paused;
     }
+  }
+
+  /* Grano sutil para superficies oscuras editoriales (sin assets externos). */
+  .bg-grain {
+    background-image: radial-gradient(
+      rgba(255, 255, 255, 0.025) 1px,
+      transparent 1px
+    );
+    background-size: 3px 3px;
+  }
+
+  /* Línea/eje de conexión celeste entre pilares (Experiencia). */
+  .rule-accent {
+    background-image: linear-gradient(
+      to bottom,
+      transparent,
+      hsl(var(--secondary) / 0.5),
+      transparent
+    );
   }
 
   @keyframes pulse-glow {

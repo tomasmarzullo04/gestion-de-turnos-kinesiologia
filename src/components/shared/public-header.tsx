@@ -1,120 +1,135 @@
 "use client";
 
-import { useState, useEffect } from "react";
+import { useEffect, useState } from "react";
 import Link from "next/link";
 import { Menu, X } from "lucide-react";
 import { BrandMark } from "@/components/shared/brand-mark";
-import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
+
+const navLinks = [
+  { href: "#inicio", label: "Inicio" },
+  { href: "#servicios", label: "Servicios" },
+  { href: "#experiencia", label: "Experiencia" },
+  { href: "#beneficios", label: "Beneficios" },
+  { href: "#faq", label: "FAQ" },
+];
 
 export function PublicHeader() {
   const [isScrolled, setIsScrolled] = useState(false);
   const [isMobileMenuOpen, setIsMobileMenuOpen] = useState(false);
 
   useEffect(() => {
-    const handleScroll = () => {
-      if (window.scrollY > 10) {
-        setIsScrolled(true);
-      } else {
-        setIsScrolled(false);
-      }
-    };
-
-    window.addEventListener("scroll", handleScroll);
+    const handleScroll = () => setIsScrolled(window.scrollY > 10);
+    handleScroll();
+    window.addEventListener("scroll", handleScroll, { passive: true });
     return () => window.removeEventListener("scroll", handleScroll);
   }, []);
 
-  const toggleMobileMenu = () => {
-    setIsMobileMenuOpen(!isMobileMenuOpen);
-  };
-
-  const navLinks = [
-    { href: "#inicio", label: "Inicio" },
-    { href: "#servicios", label: "Servicios" },
-    { href: "#experiencia", label: "Experiencia" },
-    { href: "#beneficios", label: "Beneficios" },
-  ];
+  // Bloquear scroll del body mientras el overlay mobile está abierto.
+  useEffect(() => {
+    document.body.style.overflow = isMobileMenuOpen ? "hidden" : "";
+    return () => {
+      document.body.style.overflow = "";
+    };
+  }, [isMobileMenuOpen]);
 
   return (
     <header
       className={cn(
-        "fixed top-0 left-0 right-0 z-50 w-full transition-all duration-300 ease-in-out bg-primary text-primary-foreground border-b border-primary-foreground/10",
-        isScrolled
-          ? "shadow-md py-3"
-          : "shadow-sm py-4"
+        "fixed inset-x-0 top-0 z-50 w-full transition-all duration-300",
+        isScrolled || isMobileMenuOpen
+          ? "border-b border-white/10 bg-[#070B12]/95 py-3 backdrop-blur-md supports-[backdrop-filter]:bg-[#070B12]/80"
+          : "border-b border-transparent bg-transparent py-5",
       )}
     >
-      <div className="container max-w-[1240px] mx-auto">
+      <div className="container max-w-[1240px]">
         <div className="flex items-center justify-between">
-          <Link href="#inicio" className="flex items-center gap-3 group">
-            <BrandMark className="h-10 w-10 md:h-12 md:w-12 transition-transform group-hover:scale-105 bg-white rounded-md p-1" />
-            <div className="flex flex-col">
-              <span className="font-display font-bold text-lg leading-tight tracking-tight text-primary-foreground">APEX</span>
-              <span className="text-[10px] font-medium text-primary-foreground/70 uppercase tracking-widest leading-none">Entrenamiento & Recovery</span>
-            </div>
+          <Link href="#inicio" className="group flex items-center gap-3" onClick={() => setIsMobileMenuOpen(false)}>
+            <BrandMark className="h-10 w-10 rounded-lg bg-white p-1 transition-transform group-hover:scale-105" />
+            <span className="flex flex-col leading-tight text-white">
+              <span className="font-display text-lg font-bold tracking-tight">APEX</span>
+              <span className="text-[10px] font-medium uppercase tracking-[0.18em] text-white/60">
+                Entrenamiento &amp; Recovery
+              </span>
+            </span>
           </Link>
 
-          {/* Desktop Navigation */}
-          <nav className="hidden md:flex items-center gap-8">
-            <ul className="flex items-center gap-6 text-sm font-medium text-primary-foreground/80">
+          {/* Navegación desktop */}
+          <nav className="hidden items-center gap-8 md:flex">
+            <ul className="flex items-center gap-7 text-sm font-medium text-white/75">
               {navLinks.map((link) => (
                 <li key={link.href}>
-                  <Link href={link.href} className="hover:text-primary-foreground transition-colors">
+                  <Link
+                    href={link.href}
+                    className="relative transition-colors hover:text-white after:absolute after:-bottom-1.5 after:left-0 after:h-px after:w-0 after:bg-secondary after:transition-all after:duration-300 hover:after:w-full"
+                  >
                     {link.label}
                   </Link>
                 </li>
               ))}
             </ul>
-            <div className="flex items-center gap-3">
-              <Button variant="ghost" asChild className="font-medium text-primary-foreground hover:bg-primary-foreground/10 hover:text-primary-foreground rounded-xl">
-                <Link href="/login">Ingresar</Link>
-              </Button>
-              <Button asChild className="rounded-xl px-6 shadow-sm shadow-secondary/20 hover:shadow-md hover:shadow-secondary/30 transition-all bg-secondary text-secondary-foreground">
-                <Link href="/register">Reservar turno</Link>
-              </Button>
+            <div className="flex items-center gap-2.5">
+              <Link
+                href="/login"
+                className="rounded-xl px-4 py-2 text-sm font-medium text-white/85 transition-colors hover:bg-white/10 hover:text-white"
+              >
+                Ingresar
+              </Link>
+              <Link
+                href="/register"
+                className="rounded-xl bg-secondary px-5 py-2.5 text-sm font-semibold text-secondary-foreground shadow-sm shadow-secondary/25 transition-all hover:bg-secondary/90 hover:shadow-secondary/40"
+              >
+                Reservar turno
+              </Link>
             </div>
           </nav>
 
-          {/* Mobile Menu Toggle */}
+          {/* Toggle mobile */}
           <button
-            className="md:hidden p-2 text-primary-foreground"
-            onClick={toggleMobileMenu}
-            aria-label="Toggle mobile menu"
+            className="rounded-lg p-2 text-white transition-colors hover:bg-white/10 md:hidden"
+            onClick={() => setIsMobileMenuOpen((v) => !v)}
+            aria-label={isMobileMenuOpen ? "Cerrar menú" : "Abrir menú"}
+            aria-expanded={isMobileMenuOpen}
           >
             {isMobileMenuOpen ? <X className="h-6 w-6" /> : <Menu className="h-6 w-6" />}
           </button>
         </div>
       </div>
 
-      {/* Mobile Navigation */}
+      {/* Overlay mobile full-screen */}
       <div
         className={cn(
-          "md:hidden absolute top-full left-0 w-full bg-primary border-b border-primary-foreground/10 shadow-lg transition-all duration-300 ease-in-out overflow-hidden origin-top",
-          isMobileMenuOpen ? "opacity-100 max-h-screen py-6" : "opacity-0 max-h-0 py-0 border-transparent"
+          "fixed inset-0 z-40 flex flex-col bg-[#070B12] px-5 pb-10 pt-24 transition-all duration-300 md:hidden",
+          isMobileMenuOpen ? "pointer-events-auto opacity-100" : "pointer-events-none opacity-0",
         )}
       >
-        <div className="container max-w-[1240px] mx-auto flex flex-col gap-6">
-          <ul className="flex flex-col gap-4 text-center">
-            {navLinks.map((link) => (
-              <li key={link.href}>
-                <Link
-                  href={link.href}
-                  className="block text-lg font-medium text-primary-foreground/80 py-2 hover:bg-primary-foreground/10 hover:text-primary-foreground rounded-md"
-                  onClick={() => setIsMobileMenuOpen(false)}
-                >
-                  {link.label}
-                </Link>
-              </li>
-            ))}
-          </ul>
-          <div className="flex flex-col gap-3">
-            <Button variant="outline" asChild className="w-full justify-center h-12 border-primary-foreground/20 bg-transparent text-primary-foreground hover:bg-primary-foreground/10 hover:text-primary-foreground rounded-xl">
-              <Link href="/login" onClick={() => setIsMobileMenuOpen(false)}>Ingresar</Link>
-            </Button>
-            <Button asChild className="w-full justify-center rounded-xl h-12 bg-secondary text-secondary-foreground hover:bg-secondary/90">
-              <Link href="/register" onClick={() => setIsMobileMenuOpen(false)}>Reservar turno</Link>
-            </Button>
-          </div>
+        <nav className="flex flex-col gap-1">
+          {navLinks.map((link) => (
+            <Link
+              key={link.href}
+              href={link.href}
+              onClick={() => setIsMobileMenuOpen(false)}
+              className="border-b border-white/10 py-4 font-display text-2xl font-semibold text-white/90 transition-colors hover:text-secondary"
+            >
+              {link.label}
+            </Link>
+          ))}
+        </nav>
+        <div className="mt-auto flex flex-col gap-3 pt-8">
+          <Link
+            href="/login"
+            onClick={() => setIsMobileMenuOpen(false)}
+            className="flex items-center justify-center rounded-xl border border-white/20 py-3.5 text-base font-medium text-white transition-colors hover:bg-white/10"
+          >
+            Ingresar a mi cuenta
+          </Link>
+          <Link
+            href="/register"
+            onClick={() => setIsMobileMenuOpen(false)}
+            className="flex items-center justify-center rounded-xl bg-secondary py-3.5 text-base font-semibold text-secondary-foreground"
+          >
+            Reservar turno
+          </Link>
         </div>
       </div>
     </header>
