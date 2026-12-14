@@ -12,7 +12,7 @@ import { DAYS_OF_WEEK, ROLES } from "@/lib/constants";
 import { parseLocalDateKey } from "@/lib/datetime";
 import { rateLimit } from "@/lib/rate-limit";
 import {
-  bookFirstTimeKinesioSchema,
+  bookFirstTimeSchema,
   bookSeriesSchema,
   bookSlotSchema,
   cancelBookingSchema,
@@ -125,34 +125,32 @@ export async function getMySameDayBookingsAction(
   }
 }
 
-// ── Caso especial: primer turno de Kinesiología en turnos de 40 min ──────────
+// ── Primer turno DEDICADO (Kine y GYM): turnos individuales de 40 min ─────────
 
-/** Disponibilidad de turnos de 40 min para el primer turno de kinesio. */
-export async function getFirstTimeKinesioAvailabilityAction(): Promise<
+/** Disponibilidad de turnos dedicados de 40 min para el primer turno de un servicio. */
+export async function getFirstTimeAvailabilityAction(
+  serviceId: string,
+): Promise<
   ActionResult<{
     alreadyBooked: boolean;
     days: {
       date: string;
-      turnos: {
-        startTime: string;
-        endTime: string;
-        available: boolean;
-        mode: "40min" | "hourly";
-      }[];
+      turnos: { startTime: string; endTime: string; available: boolean }[];
     }[];
   }>
 > {
   try {
     const user = await assertRole(ROLES.PATIENT);
-    const result = await bookingService.getFirstTimeKinesioAvailability(user.id);
+    if (!/^[0-9a-f-]{36}$/i.test(serviceId)) return fail("Servicio inválido");
+    const result = await bookingService.getFirstTimeAvailability(user.id, serviceId);
     return ok(result);
   } catch (error) {
     return fromError(error);
   }
 }
 
-/** Reserva un turno individual de 40 min (primer turno de kinesio). */
-export async function bookFirstTimeKinesioAction(
+/** Reserva un turno individual de 40 min (primer turno de Kine o GYM). */
+export async function bookFirstTimeAction(
   input: unknown,
 ): Promise<ActionResult<{ date: string; startTime: string; endTime: string }>> {
   try {
@@ -166,9 +164,10 @@ export async function bookFirstTimeKinesioAction(
       return fail(`Demasiadas reservas seguidas. Reintentá en ${limit.retryAfter}s.`);
     }
 
-    const data = bookFirstTimeKinesioSchema.parse(input);
-    const result = await bookingService.bookFirstTimeKinesio({
+    const data = bookFirstTimeSchema.parse(input);
+    const result = await bookingService.bookFirstTime({
       userId: user.id,
+      serviceId: data.serviceId,
       date: data.date,
       startTime: data.startTime,
       notes: data.notes || null,

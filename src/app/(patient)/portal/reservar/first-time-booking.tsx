@@ -6,8 +6,8 @@ import { CalendarCheck, CalendarClock, CalendarOff, Loader2 } from "lucide-react
 import { toast } from "sonner";
 
 import {
-  bookFirstTimeKinesioAction,
-  getFirstTimeKinesioAvailabilityAction,
+  bookFirstTimeAction,
+  getFirstTimeAvailabilityAction,
 } from "@/app/(patient)/actions";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
@@ -21,20 +21,25 @@ interface Turno {
   startTime: string;
   endTime: string;
   available: boolean;
-  /** "40min" = turno individual de 40 min; "hourly" = franja 14–16 por hora. */
-  mode: "40min" | "hourly";
 }
 interface DayAvail {
   date: string;
   turnos: Turno[];
 }
 
+interface Props {
+  /** Servicio (id) cuyo primer turno se reserva. */
+  serviceId: string;
+  /** Nombre visible del servicio (para los textos). */
+  serviceName: string;
+}
+
 /**
- * Reserva del PRIMER turno de Kinesiología: turnos individuales de 40 min (1
- * persona). Solo se renderiza cuando `usesIndividualFirstTime(kinesio, primerizo)`.
- * Es un flujo aparte: no toca la reserva por hora del resto del sistema.
+ * Reserva del PRIMER turno (Kine o GYM): turnos individuales de 40 min (1
+ * persona). Solo se renderiza cuando `usesIndividualFirstTime(slug, primerizo)`.
+ * Es un flujo aparte: NO toca la reserva de clases normales del resto del sistema.
  */
-export function FirstTimeKinesioBooking() {
+export function FirstTimeBooking({ serviceId, serviceName }: Props) {
   const router = useRouter();
   const [days, setDays] = React.useState<DayAvail[]>([]);
   const [alreadyBooked, setAlreadyBooked] = React.useState(false);
@@ -45,14 +50,14 @@ export function FirstTimeKinesioBooking() {
 
   const load = React.useCallback(() => {
     setLoading(true);
-    void getFirstTimeKinesioAvailabilityAction().then((res) => {
+    void getFirstTimeAvailabilityAction(serviceId).then((res) => {
       if (res.success) {
         setDays(res.data.days);
         setAlreadyBooked(res.data.alreadyBooked);
       } else toast.error(res.error);
       setLoading(false);
     });
-  }, []);
+  }, [serviceId]);
 
   React.useEffect(() => {
     load();
@@ -63,7 +68,8 @@ export function FirstTimeKinesioBooking() {
   function confirm() {
     if (!selectedDate || !selected) return;
     startTransition(async () => {
-      const res = await bookFirstTimeKinesioAction({
+      const res = await bookFirstTimeAction({
+        serviceId,
         date: selectedDate,
         startTime: selected.startTime,
       });
@@ -100,7 +106,7 @@ export function FirstTimeKinesioBooking() {
           <EmptyState
             icon={CalendarClock}
             title="Ya tenés tu primer turno reservado"
-            description="El primer turno de kinesiología se reserva una sola vez. Cuando asistas, vas a poder sacar turnos normales. Podés ver tu turno en la sección Mis turnos."
+            description="El primer turno se reserva una sola vez. Cuando asistas, vas a poder sacar turnos normales. Podés ver tu turno en la sección Mis turnos."
           />
         </CardContent>
       </Card>
@@ -114,7 +120,7 @@ export function FirstTimeKinesioBooking() {
           <EmptyState
             icon={CalendarOff}
             title="Sin turnos disponibles"
-            description="No hay turnos para tu primer turno de kinesiología en los próximos días. Probá más adelante o contactá a recepción."
+            description={`No hay turnos para tu primer turno de ${serviceName} en los próximos días. Probá más adelante o contactá a recepción.`}
           />
         </CardContent>
       </Card>
@@ -168,11 +174,7 @@ export function FirstTimeKinesioBooking() {
                       {t.startTime}–{t.endTime}
                     </span>
                     <span className="text-xs text-muted-foreground">
-                      {t.available
-                        ? t.mode === "hourly"
-                          ? "1 hora"
-                          : "40 min · individual"
-                        : "Ocupado"}
+                      {t.available ? "40 min · individual" : "Ocupado"}
                     </span>
                   </button>
                 );
@@ -184,7 +186,7 @@ export function FirstTimeKinesioBooking() {
         {selected && (
           <div className="flex items-center justify-between gap-3 border-t pt-4">
             <p className="text-sm text-muted-foreground tabular-nums">
-              {selected.startTime}–{selected.endTime} h · {selected.mode === "hourly" ? "1 hora" : "40 min"}
+              {selected.startTime}–{selected.endTime} h · 40 min
             </p>
             <Button type="button" onClick={confirm} disabled={isPending}>
               {isPending ? <Loader2 className="h-4 w-4 animate-spin" /> : <CalendarCheck className="h-4 w-4" />}

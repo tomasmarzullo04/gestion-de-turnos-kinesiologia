@@ -33,15 +33,12 @@ import { Textarea } from "@/components/ui/textarea";
 import { formatDateKey, parseLocalDateKey } from "@/lib/datetime";
 import {
   getFirstTimeRule,
-  firstTimeHourlyStarts,
   isFirstTimeDateBlocked,
   isFirstTimeDayAllowed,
-  isFirstTimeHourlySlot,
-  isFirstTimeSlotAllowed,
   usesIndividualFirstTime,
 } from "@/lib/first-time-rule";
 import { cn } from "@/lib/utils";
-import { FirstTimeKinesioBooking } from "@/app/(patient)/portal/reservar/first-time-kinesio-booking";
+import { FirstTimeBooking } from "@/app/(patient)/portal/reservar/first-time-booking";
 import {
   ServiceScheduleHint,
   type ScheduleEntry,
@@ -126,9 +123,10 @@ export function BookingFlow({
       ? getFirstTimeRule(selectedService.slug)
       : null;
 
-  // Caso especial (kinesio + primerizo): turnos individuales de 40 min. Único
-  // punto de decisión; si es false, el flujo por hora de siempre queda intacto.
-  const kinesio40 = Boolean(
+  // Caso especial (Kine/GYM + primerizo): turnos individuales dedicados de 40
+  // min. Único punto de decisión; si es false, el flujo de clases normales de
+  // siempre queda intacto.
+  const individualFirstTime = Boolean(
     selectedService &&
       usesIndividualFirstTime(
         selectedService.slug,
@@ -145,13 +143,8 @@ export function BookingFlow({
     const slug = selectedService?.slug;
     return days.filter((day) => {
       const dow = parseLocalDateKey(day.date).getDay();
-      // Se muestra el día si está en la ventana de negocio O si la franja horaria
-      // de primer turno cubre ese día (ej. Mar/Jue 8–12, que no están en la
-      // ventana pero sí en la franja horaria).
-      const allowed =
-        isFirstTimeDayAllowed(firstTimeRule, dow) ||
-        (slug != null && firstTimeHourlyStarts(slug, dow).length > 0);
-      if (!allowed) return false;
+      // Se muestra el día si tiene horarios de primer turno en la grilla.
+      if (!isFirstTimeDayAllowed(firstTimeRule, dow)) return false;
       if (slug && isFirstTimeDateBlocked(slug, day.date)) return false;
       return true;
     });
@@ -160,48 +153,28 @@ export function BookingFlow({
   // ── Filtrado de slots por la ventana del primer turno ──────────────────
   const filteredSlots = React.useMemo(() => {
     let _slots = slots;
-    
+
+    // El primer turno de Kine/GYM va por la grilla dedicada (no por esta grilla
+    // de clases normales). Acá solo quedan defensas de borde: si se mostraran
+    // clases normales a un primerizo con la fecha bloqueada o un bloqueo
+    // FIRST_TIME en la franja, se deshabilitan.
     if (firstTimeRule && selectedDate) {
       const slug = selectedService?.slug;
       if (slug && isFirstTimeDateBlocked(slug, selectedDate)) {
         _slots = _slots.map((slot) => ({ ...slot, available: false, isBlocked: true }));
-      } else {
-        const dayOfWeek = parseLocalDateKey(selectedDate).getDay();
-        _slots = _slots.map((slot) => {
-          const hour = Number.parseInt(slot.startTime.split(":")[0]!, 10);
-          // Los slots de la franja HORARIA de primer turno (8–12 / 14–16) son un
-          // override propio: se permiten aunque caigan fuera de la ventana
-          // mañana/tarde. El resto sí respeta la ventana de negocio.
-          if (
-            !(slug && isFirstTimeHourlySlot(slug, dayOfWeek, slot.startTime)) &&
-            !isFirstTimeSlotAllowed(firstTimeRule, dayOfWeek, hour)
-          ) {
-            return { ...slot, available: false, isBlocked: true };
-          }
-          return slot;
-        });
       }
     }
-    
-    const isPrimerizo = esPrimeraVez || (selectedService && restrictedSlugs.includes(selectedService.slug));
+
+    const isPrimerizo =
+      esPrimeraVez || (selectedService && restrictedSlugs.includes(selectedService.slug));
     if (isPrimerizo) {
-      const slug = selectedService?.slug;
-      const dow = selectedDate ? parseLocalDateKey(selectedDate).getDay() : -1;
-      _slots = _slots.map((slot) => {
-        if (slot.firstTimeBlocked) {
-          return { ...slot, available: false, isBlocked: true };
-        }
-        // Franja horaria de primer turno (14:00/15:00 lun/mié/vie): máx 1
-        // primerizo. Si ya hay uno anotado, el primerizo no puede reservar ahí.
-        if (slug && isFirstTimeHourlySlot(slug, dow, slot.startTime) && slot.firstTimeTaken) {
-          return { ...slot, available: false };
-        }
-        return slot;
-      });
+      _slots = _slots.map((slot) =>
+        slot.firstTimeBlocked ? { ...slot, available: false, isBlocked: true } : slot,
+      );
     }
-    
+
     return _slots;
-  }, [slots, firstTimeRule, selectedDate, selectedService, esPrimeraVez]);
+  }, [slots, firstTimeRule, selectedDate, selectedService, esPrimeraVez, restrictedSlugs]);
 
   // ── Fetch de días cuando cambia el servicio ────────────────────────────
   const fetchDays = React.useCallback(async (serviceId: string) => {
@@ -405,7 +378,7 @@ export function BookingFlow({
             onSelect={handleServiceSelect}
             schedules={schedules}
           />
-          {selectedService && !kinesio40 && (
+          {selectedService && !individualFirstTime && (
             <ServiceScheduleHint
               serviceName={selectedService.name}
               entries={schedules[selectedService.id] ?? []}
@@ -415,8 +388,8 @@ export function BookingFlow({
         </CardContent>
       </Card>
 
-      {kinesio40 ? (
-        <FirstTimeKinesioBooking />
+      {individualFirstTime && selectedService ? (
+        <FirstTimeBooking serviceId={selectedService.id} serviceName={selectedService.name} />
       ) : (
         <>
       {/* Paso 2 — Día */}

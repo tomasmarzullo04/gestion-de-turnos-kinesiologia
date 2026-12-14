@@ -10,19 +10,12 @@ import {
 } from "@/lib/constants";
 import {
   FIRST_TIME_RULE_SLUGS,
-  KINESIO_SLUG,
-  classifyFranja,
   firstTimeBlockedMessage,
-  firstTimeGridFromFranjas,
-  firstTimeHourlyAllDays,
-  firstTimeHourlyAllStarts,
-  firstTimeHourlyStarts,
+  firstTimeSlotEnd,
+  firstTimeSlotStartsForDay,
   getFirstTimeRule,
   isFirstTimeDateBlocked,
-  isFirstTimeHourlySlot,
-  isFirstTimeSlotAllowed,
-  isValidFirstTimeGridSlot,
-  type Franja,
+  isFirstTimeSlotStart,
 } from "@/lib/first-time-rule";
 import { BOOKING_CONFIG } from "@/lib/booking-config";
 import { parseLocalDateKey, toLocalDateKey } from "@/lib/datetime";
@@ -157,68 +150,35 @@ export const bookingService = {
 
     // ── Regla acotada: PRIMER turno del servicio (por servicio) ───────────
     // Aplica solo a servicios con regla (ver first-time-rule.ts). La restricción
-    // de ventana se mantiene hasta que el paciente ASISTIÓ a una sesión de ESE
-    // servicio (asistencia PRESENT); ver `hasClearedFirstTime`. Mientras no haya
-    // un PRESENT, TODA reserva nueva de ese servicio debe caer en ventana, sin
-    // importar cuántas futuras ya tenga. Validamos contra el servicio REAL de la
-    // franja (no un parámetro que el cliente podría falsear): el servidor es la
-    // verdad; la UI solo refleja.
-    //
-    // Concurrencia: el estado "libre" solo se activa al marcar asistencia
-    // PRESENT (acción del profesional), nunca desde el flujo de reserva. Por eso
-    // dos reservas casi simultáneas leen ambas "no libre" → ambas quedan
-    // limitadas a la ventana y ninguna fuera de ventana puede colarse.
+    // se mantiene hasta que el paciente ASISTIÓ a una sesión de ESE servicio
+    // (asistencia PRESENT); ver `hasClearedFirstTime`. Mientras no haya un
+    // PRESENT, un primerizo NO reserva clases normales de ese servicio por este
+    // flujo: su primer turno es un turno individual dedicado (grilla de primer
+    // turno). Validamos contra el servicio REAL de la franja (no un parámetro
+    // que el cliente podría falsear): el servidor es la verdad; la UI refleja.
     const rule = getFirstTimeRule(slot.service_slug);
     if (rule && slot.service_id) {
       const cleared = await this.hasClearedFirstTime(userId, rule.slug);
       if (!cleared) {
-        // Excepción puntual por fecha (solo primerizos): si el día de la franja
-        // está bloqueado para el primer turno de ese servicio, se rechaza. No
-        // toca a no-primerizos (no entran acá) ni a la carga del profesional
-        // (adminBook). `slot.date` es la fecha de calendario (día local) de la
-        // franja, así que compara el día correcto.
+        // Excepción puntual por fecha (solo primerizos). `slot.date` es la fecha
+        // de calendario (día local) de la franja, así que compara el día correcto.
         if (isFirstTimeDateBlocked(rule.slug, slot.date)) {
           throw new BusinessError(firstTimeBlockedMessage(rule.slug, slot.date));
         }
-        // Autoridad del modo especial: si el servicio usa turnos individuales
-        // (kinesio primer turno), la franja POR HORA no es válida → debe usar el
-        // flujo de 40 min. Solo aplica al camino del paciente (este `book`).
-        if (rule.firstTimeSlotMinutes) {
-          throw new BusinessError(
-            "Tu primer turno de kinesiología es en turnos individuales de 40 minutos. Elegilo desde la lista de turnos disponibles.",
-          );
-        }
-        // Franja HORARIA de primer turno (8–12 / 14–16, Lun/Mié/Vie): es un
-        // override propio (no depende de las ventanas mañana/tarde). Si el slot
-        // cae en esa franja, se permite directamente; la grilla de disponibilidad
-        // y el tope de 1 primerizo son la autoridad. Si NO es horaria, se aplica
-        // la ventana de negocio de siempre.
-        if (
-          !isFirstTimeHourlySlot(rule.slug, slot.day_of_week, slot.start_time) &&
-          !isFirstTimeSlotAllowed(rule, slot.day_of_week, slot.start_hour)
-        ) {
-          throw new BusinessError(rule.message);
-        }
+        // El PRIMER turno (Kine y GYM) es un turno individual DEDICADO: se saca
+        // desde la grilla de primer turno ("Turno único"), no desde una clase
+        // normal. Un primerizo no reserva clases normales hasta ASISTIR a su
+        // primer turno (hasClearedFirstTime). `rule.message` ya lo explica.
+        throw new BusinessError(rule.message);
       }
     }
 
-    // Primer turno HORARIO (14–16 lun/mié/vie): si el paciente es primerizo y la
-    // franja cae en 14:00/15:00, la reserva pasa por `book_slot_first_time` →
-    // ocupa un cupo NORMAL y aplica el tope de 1 primerizo por horario (atómico:
-    // lock del slot + índice único parcial). No-primerizos van por `book_slot`.
-    // (Kine primerizo nunca llega acá: usa el flujo de 40 min / horario propio.)
-    const useFirstTimeCapped =
-      isPrimerizo &&
-      isFirstTimeHourlySlot(slot.service_slug, slot.day_of_week, slot.start_time);
-
     try {
-      // book_slot(_first_time) copia service_id del slot automáticamente.
-      const rows = useFirstTimeCapped
-        ? await prisma.$queryRaw<{ booking_id: string | null }[]>`
-            SELECT b.id AS booking_id
-            FROM book_slot_first_time(${slotId}::uuid, ${userId}::text, ${notes ?? null}::text) AS b
-          `
-        : await prisma.$queryRaw<{ booking_id: string | null }[]>`
+      // book_slot copia service_id del slot automáticamente. Un primerizo de un
+      // servicio con regla nunca llega acá (fue derivado a la grilla de primer
+      // turno); este camino es para turnos normales (no-primerizos o servicios
+      // sin regla de primer turno).
+      const rows = await prisma.$queryRaw<{ booking_id: string | null }[]>`
             SELECT b.id AS booking_id
             FROM book_slot(${slotId}::uuid, ${userId}::text, ${notes ?? null}::text) AS b
           `;
@@ -276,7 +236,7 @@ export const bookingService = {
         service_id: string | null;
         service_slug: string | null;
         dow: number;
-        hour: number;
+        start_time: string;
         capacity: number;
         booked_count: number;
         is_blocked: boolean;
@@ -286,7 +246,7 @@ export const bookingService = {
       SELECT s.service_id::text AS service_id,
              sv.slug AS service_slug,
              extract(dow FROM s.date)::int AS dow,
-             extract(hour FROM s.start_time)::int AS hour,
+             to_char(s.start_time, 'HH24:MI') AS start_time,
              s.capacity, s.booked_count, s.is_blocked,
              ((s.date + s.start_time) AT TIME ZONE ${TIMEZONE}) > now() AS is_future
       FROM slots s
@@ -304,7 +264,7 @@ export const bookingService = {
     const rule = getFirstTimeRule(slot.service_slug);
     if (rule && slot.service_id) {
       const cleared = await this.hasClearedFirstTime(userId, rule.slug);
-      if (!cleared && !isFirstTimeSlotAllowed(rule, slot.dow, slot.hour)) {
+      if (!cleared && !isFirstTimeSlotStart(rule.slug, slot.dow, slot.start_time)) {
         throw new BusinessError(rule.message);
       }
     }
@@ -563,15 +523,13 @@ export const bookingService = {
   },
 
   /**
-   * ¿El paciente YA tiene reservado (a futuro) su turno especial de 40 min de
-   * primer turno de kinesio? El horario especial es UNA sola vez: mientras haya
-   * una reserva CONFIRMED sobre una franja `is_first_time` de kinesio con fecha
-   * futura, no se le ofrece —ni puede sacar— otro. Recién cuando ASISTA
-   * (PRESENT → `hasClearedFirstTime`) pasa a los turnos normales por hora.
-   *
-   * Identifica el servicio por `slug` (estable), nunca por nombre.
+   * ¿El paciente YA tiene reservado (a futuro) su turno dedicado de primer turno
+   * de ESE servicio? El primer turno es UNA sola vez: mientras haya una reserva
+   * CONFIRMED sobre una franja `is_first_time` del servicio con fecha futura, no
+   * se le ofrece —ni puede sacar— otro. Recién cuando ASISTA (PRESENT →
+   * `hasClearedFirstTime`) pasa a los turnos normales.
    */
-  async hasUpcomingFirstTimeKinesioBooking(userId: string): Promise<boolean> {
+  async hasUpcomingFirstTimeBooking(userId: string, serviceId: string): Promise<boolean> {
     const rows = await prisma.$queryRaw<{ ok: boolean }[]>`
       SELECT EXISTS (
         SELECT 1
@@ -580,7 +538,7 @@ export const bookingService = {
         WHERE b.user_id = ${userId}::text
           AND b.status = 'CONFIRMED'
           AND s.is_first_time = true
-          AND s.service_id = (SELECT id FROM services WHERE slug = ${KINESIO_SLUG})
+          AND s.service_id = ${serviceId}::uuid
           AND ((s.date + s.start_time) AT TIME ZONE ${TIMEZONE}) > now()
       ) AS ok
     `;
@@ -600,86 +558,48 @@ export const bookingService = {
     return restricted;
   },
 
-  // ── Caso especial: primer turno de Kinesiología en turnos de 40 min ────────
-  // Aislado detrás de (kinesio + primerizo). NO toca el flujo por hora.
+  // ── Primer turno DEDICADO (Kine y GYM): turnos individuales de 40 min ──────
+  // Los días/horarios salen de la lista EXPLÍCITA (FIRST_TIME_SLOTS_BY_DAY). Cada
+  // turno se materializa como un slot aparte (is_first_time, cap 1) → 1 primerizo
+  // por horario, sin descontar cupo de la clase normal. Aislado detrás de
+  // (servicio con regla + primerizo); NO toca el flujo de clases normales.
 
   /**
-   * Franjas ACTIVAS de la plantilla de un servicio, agrupadas por día de la
-   * semana (0=domingo, igual que Date.getDay()). Fuente de verdad de los
-   * HORARIOS/cortes de la grilla de 40 min. Loguea si alguna franja cruza el
-   * mediodía (no se puede clasificar mañana/tarde).
-   */
-  async getTemplateFranjasByDow(serviceId: string): Promise<Map<number, Franja[]>> {
-    const rows = await prisma.$queryRaw<{ dow: number; start: string; end: string }[]>`
-      SELECT day_of_week AS dow,
-             to_char(start_time, 'HH24:MI') AS start,
-             to_char(end_time, 'HH24:MI')   AS end
-      FROM slot_templates
-      WHERE service_id = ${serviceId}::uuid AND active
-    `;
-    const map = new Map<number, Franja[]>();
-    for (const r of rows) {
-      if (classifyFranja({ start: r.start, end: r.end }) === null) {
-        logger.warn("Franja de plantilla cruza el mediodía; no se clasifica para 40 min", {
-          serviceId,
-          dow: r.dow,
-          franja: `${r.start}-${r.end}`,
-        });
-      }
-      const arr = map.get(r.dow) ?? [];
-      arr.push({ start: r.start, end: r.end });
-      map.set(r.dow, arr);
-    }
-    return map;
-  },
-
-  /**
-   * Disponibilidad VIRTUAL de turnos individuales de 40 min para el primer turno
-   * de kinesio. La grilla es la INTERSECCIÓN plantilla ∩ regla de negocio (los
-   * horarios salen de la plantilla; qué parte del día, de la regla). No
-   * materializa nada; marca como tomados los turnos ya reservados.
+   * Disponibilidad VIRTUAL de turnos de primer turno de un servicio. La grilla
+   * sale de la lista explícita (no de la plantilla); no materializa nada; marca
+   * como tomados los turnos ya reservados (slot is_first_time con cupo ocupado).
    *
    * Devuelve `{ alreadyBooked, days }`:
-   *  - `days: []` si el paciente ya cumplió o el servicio no tiene el modo.
-   *  - `alreadyBooked: true` (y `days: []`) si YA reservó su turno especial a
-   *    futuro: el horario especial es UNA sola vez, así que en vez de la grilla
-   *    la UI muestra el mensaje de "ya tenés tu primer turno reservado".
+   *  - `days: []` si el paciente ya cumplió o el servicio no usa la grilla.
+   *  - `alreadyBooked: true` (y `days: []`) si YA reservó su primer turno a
+   *    futuro: es UNA sola vez, así que la UI muestra el mensaje correspondiente.
    */
-  async getFirstTimeKinesioAvailability(
+  async getFirstTimeAvailability(
     userId: string,
+    serviceId: string,
   ): Promise<{
     alreadyBooked: boolean;
     days: {
       date: string;
-      turnos: {
-        startTime: string;
-        endTime: string;
-        available: boolean;
-        mode: "40min" | "hourly";
-      }[];
+      turnos: { startTime: string; endTime: string; available: boolean }[];
     }[];
   }> {
-    const rule = getFirstTimeRule(KINESIO_SLUG);
-    if (!rule?.firstTimeSlotMinutes) return { alreadyBooked: false, days: [] };
-    if (await this.hasClearedFirstTime(userId, KINESIO_SLUG)) {
+    const svcRow = await prisma.$queryRaw<{ slug: string }[]>`
+      SELECT slug FROM services WHERE id = ${serviceId}::uuid
+    `;
+    const slug = svcRow[0]?.slug;
+    const rule = getFirstTimeRule(slug);
+    if (!slug || !rule?.firstTimeSlotMinutes) return { alreadyBooked: false, days: [] };
+    if (await this.hasClearedFirstTime(userId, slug)) {
       return { alreadyBooked: false, days: [] };
     }
-    // El especial es una sola vez: si ya tiene un turno de primera vez a futuro,
-    // no ofrecemos la grilla; la UI muestra el mensaje correspondiente.
-    if (await this.hasUpcomingFirstTimeKinesioBooking(userId)) {
+    // El primer turno es una sola vez: si ya tiene uno a futuro, no ofrecemos la
+    // grilla; la UI muestra el mensaje correspondiente.
+    if (await this.hasUpcomingFirstTimeBooking(userId, serviceId)) {
       return { alreadyBooked: true, days: [] };
     }
 
-    const svc = await prisma.$queryRaw<{ id: string }[]>`
-      SELECT id FROM services WHERE slug = ${KINESIO_SLUG}
-    `;
-    const serviceId = svc[0]?.id;
-    if (!serviceId) return { alreadyBooked: false, days: [] };
-
-    // Horarios reales de cada día (plantilla de Kinesiología).
-    const franjasByDow = await this.getTemplateFranjasByDow(serviceId);
-
-    // Turnos de 40 min ya tomados (materializados y con cupo ocupado).
+    // Turnos dedicados ya tomados (materializados y con cupo ocupado).
     const takenRows = await prisma.$queryRaw<{ d: string; t: string }[]>`
       SELECT to_char(date, 'YYYY-MM-DD') AS d, to_char(start_time, 'HH24:MI') AS t
       FROM slots
@@ -690,36 +610,6 @@ export const bookingService = {
     `;
     const taken = new Set(takenRows.map((r) => `${r.d}|${r.t}`));
 
-    // NUEVO — franja HORARIA (14:00/15:00 lun/mié/vie): slots NORMALES (no
-    // is_first_time). Disponible = con cupo, futuro, no bloqueado y SIN primerizo
-    // anotado (a lo sumo 1 por horario). La reserva ocupa 1 cupo normal.
-    const hourlyRows = await prisma.$queryRaw<
-      { d: string; t: string; e: string; available: boolean }[]
-    >`
-      SELECT to_char(s.date, 'YYYY-MM-DD') AS d,
-             to_char(s.start_time, 'HH24:MI') AS t,
-             to_char(s.end_time, 'HH24:MI') AS e,
-             (
-               NOT s.is_blocked
-               AND s.booked_count < s.capacity
-               AND ((s.date + s.start_time) AT TIME ZONE ${TIMEZONE}) > now()
-               AND NOT EXISTS (
-                 SELECT 1 FROM bookings b
-                 WHERE b.slot_id = s.id AND b.status = 'CONFIRMED' AND b.is_first_time = true
-               )
-             ) AS available
-      FROM slots s
-      WHERE s.service_id = ${serviceId}::uuid
-        AND NOT s.is_first_time
-        AND s.date >= current_date
-        AND extract(dow FROM s.date)::int = ANY(${firstTimeHourlyAllDays()})
-        AND to_char(s.start_time, 'HH24:MI') = ANY(${firstTimeHourlyAllStarts()})
-    `;
-    const hourly = new Map<string, { endTime: string; available: boolean }>();
-    for (const r of hourlyRows) {
-      hourly.set(`${r.d}|${r.t}`, { endTime: r.e, available: r.available });
-    }
-
     // "Ahora" en hora de Argentina, para descartar turnos pasados de hoy.
     const nowRows = await prisma.$queryRaw<{ now_key: string; now_hm: string }[]>`
       SELECT to_char(now() AT TIME ZONE ${TIMEZONE}, 'YYYY-MM-DD') AS now_key,
@@ -728,10 +618,9 @@ export const bookingService = {
     const nowKey = nowRows[0]?.now_key ?? "";
     const nowHm = nowRows[0]?.now_hm ?? "";
 
-    // Bloqueos de la tabla `blocks` (gestor de bloqueos): TOTAL o de PRIMER turno
-    // (FIRST_TIME) impiden ofrecer el turno. Se traen una sola vez y se evalúan en
-    // memoria (fechas "YYYY-MM-DD" y horas "HH:MM" comparan lexicográfico = orden
-    // cronológico). Antes faltaba este filtro → se ofrecían turnos bloqueados.
+    // Bloqueos de la tabla `blocks`: TOTAL o de PRIMER turno (FIRST_TIME) impiden
+    // ofrecer el turno. Se traen una vez y se evalúan en memoria (fechas y horas
+    // en texto comparan lexicográfico = orden cronológico).
     const blockRows = await prisma.$queryRaw<
       { block_type: string; date_from: string; date_to: string; time_from: string | null; time_to: string | null }[]
     >`
@@ -758,51 +647,23 @@ export const bookingService = {
     const today = parseLocalDateKey(toLocalDateKey(new Date()));
     const out: {
       date: string;
-      turnos: {
-        startTime: string;
-        endTime: string;
-        available: boolean;
-        mode: "40min" | "hourly";
-      }[];
+      turnos: { startTime: string; endTime: string; available: boolean }[];
     }[] = [];
 
     for (let i = 0; i < BOOKING_CONFIG.generationDays; i++) {
       const d = addDays(today, i);
       const dateKey = format(d, "yyyy-MM-dd");
       // Excepción puntual: fecha bloqueada para el primer turno → no se ofrece.
-      // `dateKey` sale de `today` en hora Argentina, así que compara el día local.
-      if (isFirstTimeDateBlocked(KINESIO_SLUG, dateKey)) continue;
+      if (isFirstTimeDateBlocked(slug, dateKey)) continue;
       const dow = d.getDay();
 
-      const turnos: {
-        startTime: string;
-        endTime: string;
-        available: boolean;
-        mode: "40min" | "hourly";
-      }[] = [];
-
-      // 40 min (la grilla ya EXCLUYE 14–16 lun/mié/vie; 16:00+ y mañanas intactos).
-      const grid = firstTimeGridFromFranjas(rule, dow, franjasByDow.get(dow) ?? []);
-      for (const g of grid) {
-        if (dateKey === nowKey && g.start <= nowHm) continue;
-        turnos.push({
-          startTime: g.start,
-          endTime: g.end,
-          available: !taken.has(`${dateKey}|${g.start}`) && !isBlockedTurno(dateKey, g.start),
-          mode: "40min",
-        });
-      }
-
-      // Horario nuevo 14:00/15:00 (solo si existe el slot normal ese día).
-      for (const start of firstTimeHourlyStarts(KINESIO_SLUG, dow)) {
+      const turnos: { startTime: string; endTime: string; available: boolean }[] = [];
+      for (const start of firstTimeSlotStartsForDay(slug, dow)) {
         if (dateKey === nowKey && start <= nowHm) continue;
-        const h = hourly.get(`${dateKey}|${start}`);
-        if (!h) continue; // la plantilla no cubre esa hora ese día
         turnos.push({
           startTime: start,
-          endTime: h.endTime,
-          available: h.available && !isBlockedTurno(dateKey, start),
-          mode: "hourly",
+          endTime: firstTimeSlotEnd(start),
+          available: !taken.has(`${dateKey}|${start}`) && !isBlockedTurno(dateKey, start),
         });
       }
 
@@ -813,13 +674,15 @@ export const bookingService = {
   },
 
   /**
-   * Reserva un turno individual de 40 min del primer turno de kinesio. Valida
-   * (primerizo + día en ventana + hora alineada a la grilla + futuro),
-   * materializa el slot cap 1 de forma atómica (índice único parcial) y reserva
-   * con `book_slot` (mismo mecanismo de siempre → concurrencia garantizada).
+   * Reserva un turno dedicado de primer turno (Kine o GYM). Valida (primerizo +
+   * horario en la lista explícita + no bloqueado + futuro), materializa el slot
+   * cap 1 de forma atómica (índice único parcial) y reserva con `book_slot`
+   * (mismo mecanismo de siempre → concurrencia garantizada). El servicio se
+   * identifica por `serviceId` (su slug se resuelve acá, nunca lo manda el cliente).
    */
-  async bookFirstTimeKinesio(params: {
+  async bookFirstTime(params: {
     userId: string;
+    serviceId: string;
     date: string;
     startTime: string;
     notes?: string | null;
@@ -830,89 +693,52 @@ export const bookingService = {
     startTime: string;
     endTime: string;
   }> {
-    const { userId, date, startTime, notes } = params;
+    const { userId, serviceId, date, startTime, notes } = params;
 
-    const rule = getFirstTimeRule(KINESIO_SLUG);
-    if (!rule?.firstTimeSlotMinutes) {
+    const svcRow = await prisma.$queryRaw<{ slug: string }[]>`
+      SELECT slug FROM services WHERE id = ${serviceId}::uuid
+    `;
+    const slug = svcRow[0]?.slug;
+    const rule = getFirstTimeRule(slug);
+    if (!slug || !rule?.firstTimeSlotMinutes) {
       throw new BusinessError("Este modo no está disponible.");
     }
-    if (await this.hasClearedFirstTime(userId, KINESIO_SLUG)) {
-      throw new BusinessError("Ya no estás en tu primer turno de kinesiología.");
+    if (await this.hasClearedFirstTime(userId, slug)) {
+      throw new BusinessError("Ya no estás en tu primer turno.");
     }
-    // Autoridad del servidor: el turno especial de 40 min es UNA sola vez. Si el
-    // paciente ya tiene uno reservado a futuro, se rechaza (no puede pre-reservar
-    // varios). Recién cuando asista pasa a los turnos normales por hora.
-    if (await this.hasUpcomingFirstTimeKinesioBooking(userId)) {
+    // Autoridad del servidor: el primer turno es UNA sola vez. Si el paciente ya
+    // tiene uno reservado a futuro, se rechaza (no puede pre-reservar varios).
+    if (await this.hasUpcomingFirstTimeBooking(userId, serviceId)) {
       throw new BusinessError(
-        "Ya tenés tu primer turno de kinesiología reservado. Cuando asistas, vas a poder sacar turnos normales.",
+        "Ya tenés tu primer turno reservado. Cuando asistas, vas a poder sacar turnos normales.",
       );
     }
     // Excepción puntual por fecha (solo primerizos): `date` es la fecha-clave en
     // hora Argentina que eligió el paciente. Autoridad del servidor.
-    if (isFirstTimeDateBlocked(KINESIO_SLUG, date)) {
-      throw new BusinessError(firstTimeBlockedMessage(KINESIO_SLUG, date));
+    if (isFirstTimeDateBlocked(slug, date)) {
+      throw new BusinessError(firstTimeBlockedMessage(slug, date));
     }
 
-    const svc = await prisma.$queryRaw<{ id: string }[]>`
-      SELECT id FROM services WHERE slug = ${KINESIO_SLUG}
-    `;
-    const serviceId = svc[0]?.id;
-    if (!serviceId) throw new BusinessError("Servicio no encontrado.");
+    const day = parseLocalDateKey(date);
+    // El horario debe estar en la lista explícita de primer turno de ese día.
+    if (!isFirstTimeSlotStart(slug, day.getDay(), startTime)) {
+      throw new BusinessError("Ese horario no es un turno válido para tu primer turno.");
+    }
 
-    // Bloqueos de la tabla `blocks` (gestor de bloqueos). Este flujo es SIEMPRE
-    // de un primerizo, así que tanto un bloqueo TOTAL como uno de PRIMER turno
-    // (FIRST_TIME) impiden reservar. Autoridad del servidor (falta acá era el
-    // hueco por el que un primerizo entraba pese al bloqueo del profesional).
-    const kineBlock = await blockService.checkSlot(date, startTime, serviceId);
-    if (kineBlock.totalBlocked) {
+    // Bloqueos de la tabla `blocks`. Este flujo es SIEMPRE de un primerizo, así
+    // que tanto un bloqueo TOTAL como uno de PRIMER turno (FIRST_TIME) impiden
+    // reservar. Autoridad del servidor.
+    const block = await blockService.checkSlot(date, startTime, serviceId);
+    if (block.totalBlocked) {
       throw new BusinessError("Esa franja está bloqueada y no admite reservas.");
     }
-    if (kineBlock.firstTimeBlocked) {
+    if (block.firstTimeBlocked) {
       throw new BusinessError(
         "Esa franja no está disponible para tu primer turno. Probá con otro horario.",
       );
     }
 
-    const day = parseLocalDateKey(date);
-
-    // ── Franja HORARIA (14:00/15:00 lun/mié/vie) ──────────────────────────────
-    // El primer turno acá NO es 40 min: reserva el slot NORMAL (por cupo) vía
-    // book_slot_first_time → ocupa 1 cupo y aplica el tope de 1 primerizo por
-    // horario (atómico: lock del slot + índice único parcial).
-    if (isFirstTimeHourlySlot(KINESIO_SLUG, day.getDay(), startTime)) {
-      const slotRows = await prisma.$queryRaw<
-        { id: string; end_time: string; is_future: boolean }[]
-      >`
-        SELECT id,
-               to_char(end_time, 'HH24:MI') AS end_time,
-               (((date + start_time) AT TIME ZONE ${TIMEZONE}) > now()) AS is_future
-        FROM slots
-        WHERE service_id = ${serviceId}::uuid AND NOT is_first_time
-          AND date = ${date}::date AND start_time = ${startTime}::time
-      `;
-      const s = slotRows[0];
-      if (!s) throw new BusinessError("Ese horario no está disponible. Elegí otro.");
-      if (!s.is_future) throw new BusinessError("Ese turno ya pasó. Elegí uno futuro.");
-      try {
-        const booked = await prisma.$queryRaw<{ booking_id: string | null }[]>`
-          SELECT b.id AS booking_id
-          FROM book_slot_first_time(${s.id}::uuid, ${userId}::text, ${notes ?? null}::text) AS b
-        `;
-        logger.info("Primer turno de kinesio (horario 14–16) reservado", { userId, date, startTime });
-        return { bookingId: booked[0]?.booking_id ?? null, serviceId, date, startTime, endTime: s.end_time };
-      } catch (error) {
-        rethrowAsBusiness(error);
-      }
-    }
-
-    // Autoridad del servidor: el turno debe caer en la grilla INTERSECTADA
-    // (franjas reales de la plantilla ∩ parte del día permitida por la regla).
-    // Un turno fuera de las franjas de la plantilla se rechaza.
-    const franjas = (await this.getTemplateFranjasByDow(serviceId)).get(day.getDay()) ?? [];
-    const { valid, endTime } = isValidFirstTimeGridSlot(rule, day.getDay(), franjas, startTime);
-    if (!valid || !endTime) {
-      throw new BusinessError("Ese horario no es un turno válido para el primer turno de kinesiología.");
-    }
+    const endTime = firstTimeSlotEnd(startTime);
 
     const fut = await prisma.$queryRaw<{ ok: boolean }[]>`
       SELECT ((${date}::date + ${startTime}::time) AT TIME ZONE ${TIMEZONE}) > now() AS ok
@@ -945,7 +771,7 @@ export const bookingService = {
         SELECT b.id AS booking_id
         FROM book_slot(${slotId}::uuid, ${userId}::text, ${notes ?? null}::text) AS b
       `;
-      logger.info("Primer turno de kinesio (40 min) reservado", { userId, date, startTime });
+      logger.info("Primer turno dedicado (40 min) reservado", { userId, serviceId, date, startTime });
       return { bookingId: booked[0]?.booking_id ?? null, serviceId, date, startTime, endTime };
     } catch (error) {
       rethrowAsBusiness(error);
@@ -1035,12 +861,11 @@ export const bookingService = {
       const dateKey = format(d, "yyyy-MM-dd");
 
       const slotRows = await prisma.$queryRaw<
-        { id: string; end_time: string; dow: number; hour: number }[]
+        { id: string; end_time: string; dow: number }[]
       >`
         SELECT s.id,
                to_char(s.end_time, 'HH24:MI') AS end_time,
-               extract(dow FROM s.date)::int AS dow,
-               extract(hour FROM s.start_time)::int AS hour
+               extract(dow FROM s.date)::int AS dow
         FROM slots s
         WHERE s.service_id = ${serviceId}::uuid
           AND s.date = ${dateKey}::date
@@ -1058,13 +883,9 @@ export const bookingService = {
       // se reserve uno: la primera fecha válida de un primerizo es su primer turno.
       const isFirstTurnAttempt = rule != null && !cleared && !firstTurnBooked;
 
-      // El primer turno debe caer en una franja válida: franja horaria (override)
-      // o la ventana de negocio. Fuera de eso, no sirve de primer turno.
-      if (
-        isFirstTurnAttempt &&
-        !isFirstTimeHourlySlot(rule!.slug, slot.dow, startTime) &&
-        !isFirstTimeSlotAllowed(rule!, slot.dow, slot.hour)
-      ) {
+      // El primer turno debe caer en un horario de la grilla de primer turno de
+      // ese día. Fuera de eso, esa fecha no sirve como primer turno (se omite).
+      if (isFirstTurnAttempt && !isFirstTimeSlotStart(rule!.slug, slot.dow, startTime)) {
         results.push({ date: dateKey, startTime, endTime: slot.end_time, status: "rehab_window" });
         continue;
       }
