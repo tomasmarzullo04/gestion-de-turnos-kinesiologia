@@ -106,10 +106,10 @@ export function Hero() {
           </Reveal>
 
           <Reveal y={16} delay={420}>
-            <ul className="mt-12 flex flex-wrap items-center gap-x-5 gap-y-2 border-t border-white/10 pt-6 text-sm font-medium text-white/65">
+            <ul className="mt-12 flex items-center gap-x-3 border-t border-white/10 pt-6 text-[0.72rem] font-medium uppercase tracking-wide text-white/65 sm:gap-x-5 sm:text-sm sm:tracking-normal sm:normal-case">
               {PILLARS.map((p, i) => (
-                <li key={p} className="flex items-center gap-5">
-                  {i > 0 && <span className="h-1 w-1 rounded-full bg-secondary/80" aria-hidden />}
+                <li key={p} className="flex items-center gap-x-3 whitespace-nowrap sm:gap-x-5">
+                  {i > 0 && <span className="h-1 w-1 shrink-0 rounded-full bg-secondary/80" aria-hidden />}
                   <span>{p}</span>
                 </li>
               ))}
