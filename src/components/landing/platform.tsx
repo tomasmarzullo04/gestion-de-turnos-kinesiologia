@@ -86,7 +86,7 @@ export function Platform() {
         {/* Escena de dispositivos (mockups del sistema real) */}
         <Reveal y={36} className="mt-14 md:mt-20">
           <Tilt max={4} scale={1.005} glare className="rounded-[1.6rem]">
-            <div className="flex flex-col items-center gap-8 rounded-[1.6rem] border border-white/10 bg-gradient-to-b from-white/[0.06] to-transparent p-5 sm:p-8 lg:flex-row lg:items-end lg:gap-6 lg:p-10">
+            <div className="flex flex-col items-center gap-6 rounded-[1.6rem] border border-white/10 bg-gradient-to-b from-white/[0.06] to-transparent p-3 sm:gap-8 sm:p-8 lg:flex-row lg:items-end lg:gap-6 lg:p-10">
               <BrowserMock />
               <PhoneMock />
             </div>
@@ -145,14 +145,14 @@ function BrowserMock() {
         </aside>
 
         {/* Contenido */}
-        <div className="min-w-0 flex-1 bg-[#EEF2F7] p-4 text-[#0A0E17] sm:p-5">
+        <div className="min-w-0 flex-1 bg-[#EEF2F7] p-3 text-[#0A0E17] sm:p-5">
           {/* Banner de bienvenida */}
-          <div className="relative overflow-hidden rounded-2xl bg-gradient-to-r from-[#0F1A2E] to-[#15233b] p-5 text-white">
+          <div className="relative overflow-hidden rounded-xl bg-gradient-to-r from-[#0F1A2E] to-[#15233b] p-4 text-white sm:rounded-2xl sm:p-5">
             <div aria-hidden className="absolute inset-0 bg-grain opacity-40" />
             <div className="relative flex items-center justify-between gap-3">
               <div>
-                <p className="font-display text-base font-bold sm:text-lg">¡Hola, Martina! 👋</p>
-                <p className="mt-0.5 text-[11px] text-white/70">Gestioná tus sesiones de entrenamiento y recuperación.</p>
+                <p className="font-display text-sm font-bold sm:text-lg">¡Hola, Martina! 👋</p>
+                <p className="mt-0.5 text-[10px] text-white/70 sm:text-[11px]">Gestioná tus sesiones de entrenamiento y recuperación.</p>
               </div>
               <span className="hidden shrink-0 items-center gap-1.5 rounded-full bg-secondary px-3 py-1.5 text-[11px] font-semibold text-secondary-foreground sm:inline-flex">
                 <CalendarPlus className="h-3.5 w-3.5" />
@@ -162,33 +162,36 @@ function BrowserMock() {
           </div>
 
           {/* Métricas */}
-          <div className="mt-4 grid grid-cols-3 gap-3">
+          <div className="mt-3 grid grid-cols-3 gap-2 sm:mt-4 sm:gap-3">
             {METRICS.map((m) => (
-              <div key={m.label} className="rounded-xl border border-black/5 bg-white p-3 shadow-sm">
-                <span className="inline-flex h-7 w-7 items-center justify-center rounded-lg bg-[#0F1A2E]/5 text-[#0F1A2E]">
-                  <m.icon className="h-4 w-4" />
+              <div key={m.label} className="rounded-lg border border-black/5 bg-white p-2.5 shadow-sm sm:rounded-xl sm:p-3">
+                <span className="inline-flex h-6 w-6 items-center justify-center rounded-md bg-[#0F1A2E]/5 text-[#0F1A2E] sm:h-7 sm:w-7 sm:rounded-lg">
+                  <m.icon className="h-3.5 w-3.5 sm:h-4 sm:w-4" />
                 </span>
-                <p className="mt-2 text-[9px] font-medium uppercase tracking-wide text-[#0A0E17]/45">{m.label}</p>
-                <p className="font-display text-base font-bold">{m.value}</p>
+                <p className="mt-1.5 text-[8px] font-medium uppercase tracking-wide text-[#0A0E17]/45 sm:mt-2 sm:text-[9px]">{m.label}</p>
+                <p className="font-display text-sm font-bold sm:text-base">{m.value}</p>
               </div>
             ))}
           </div>
 
           {/* Próximo turno */}
-          <div className="mt-4 rounded-2xl border border-black/5 bg-white p-4 shadow-sm">
+          <div className="mt-3 rounded-xl border border-black/5 bg-white p-3 shadow-sm sm:mt-4 sm:rounded-2xl sm:p-4">
             <p className="flex items-center gap-1.5 text-[11px] font-bold">
               <CalendarCheck className="h-4 w-4 text-[#0F1A2E]" />
               Tu próximo turno
             </p>
-            <div className="mt-3 flex items-center justify-between gap-3 rounded-xl border border-[#0F1A2E]/10 bg-[#0F1A2E]/[0.04] p-4">
-              <div>
-                <div className="flex items-center gap-2">
-                  <span className="font-display text-lg font-bold text-[#0F1A2E]">Lunes 22 de julio</span>
+            <div className="mt-2.5 flex items-center justify-between gap-3 rounded-lg border border-[#0F1A2E]/10 bg-[#0F1A2E]/[0.04] p-3 sm:mt-3 sm:rounded-xl sm:p-4">
+              <div className="min-w-0">
+                <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
+                  <span className="font-display text-sm font-bold text-[#0F1A2E] sm:text-lg">
+                    <span className="sm:hidden">Lun 22 jul</span>
+                    <span className="hidden sm:inline">Lunes 22 de julio</span>
+                  </span>
                   <span className="inline-flex items-center rounded-full bg-emerald-100 px-2 py-0.5 text-[9px] font-semibold text-emerald-700">
                     Confirmado
                   </span>
                 </div>
-                <p className="mt-1 flex items-center gap-1.5 text-[12px] font-medium tabular-nums text-[#0A0E17]/60">
+                <p className="mt-1 flex items-center gap-1.5 text-[11px] font-medium tabular-nums text-[#0A0E17]/60 sm:text-[12px]">
                   <Clock className="h-3.5 w-3.5" />
                   18:00 – 18:40 hs
                 </p>
