@@ -13,6 +13,7 @@ import { markAttendanceSchema } from "@/lib/validations/attendance";
 import { professionalSchema } from "@/lib/validations/professional";
 import { slotTemplateSchema } from "@/lib/validations/slot-template";
 import { editPatientSchema } from "@/lib/validations/patient";
+import { firstTimeSlotsSchema } from "@/lib/validations/first-time-slots";
 import {
   adminBookSchema,
   createPatientSchema,
@@ -35,6 +36,7 @@ import { patientService } from "@/server/services/patient.service";
 import { professionalService } from "@/server/services/professional.service";
 import { slotService } from "@/server/services/slot.service";
 import { slotTemplateService } from "@/server/services/slot-template.service";
+import { firstTimeSlotService } from "@/server/services/first-time-slot.service";
 import { blockService, type AffectedBooking, type BlockView } from "@/server/services/block.service";
 import { type ActionResult } from "@/types";
 
@@ -117,6 +119,28 @@ export async function deleteTemplateGroupAction(
     await assertRole(ROLES.ADMIN);
     await slotTemplateService.removeGroup(dayOfWeek, serviceId);
     publishTemplateChange();
+    return ok(undefined);
+  } catch (error) {
+    return fromError(error);
+  }
+}
+
+/**
+ * Guarda la grilla de PRIMER turno de un servicio (días + horarios en los que un
+ * primerizo puede sacar su turno individual dedicado). Reemplaza la grilla
+ * completa del servicio. El servicio valida que cada horario caiga dentro de la
+ * plantilla activa; si alguno queda fuera, no guarda nada y explica cuáles.
+ * Editar la grilla NUNCA toca reservas existentes: solo cambia la oferta futura.
+ */
+export async function saveFirstTimeSlotsAction(
+  input: unknown,
+): Promise<ActionResult> {
+  try {
+    await assertRole(ROLES.ADMIN);
+    const data = firstTimeSlotsSchema.parse(input);
+    await firstTimeSlotService.saveForService(data.serviceId, data.slots);
+    revalidatePath("/admin/plantillas");
+    revalidatePath("/portal/reservar");
     return ok(undefined);
   } catch (error) {
     return fromError(error);

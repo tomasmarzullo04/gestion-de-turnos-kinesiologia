@@ -26,38 +26,13 @@ export interface FirstTimeRule {
   firstTimeSlotMinutes?: number;
 }
 
-/** Duración (min) del turno individual de primer turno (Kine y GYM). */
+/** Duración (min) por defecto del turno individual de primer turno (Kine y GYM). */
 export const FIRST_TIME_SLOT_MINUTES = 40;
 
-/**
- * Horarios de INICIO del primer turno por día de la semana (0 = domingo …
- * 6 = sábado, igual que `Date.getDay()`). Lista EXPLÍCITA elegida por el estudio
- * (compartida por Kine y GYM). Cada horario es un turno dedicado de 40 min con
- * tope de 1 primerizo; NO descuenta cupo de la clase normal de esa hora.
- *
- * Única fuente de verdad. Si el estudio cambia los horarios, se edita ACÁ (los
- * horarios deben caer dentro de la jornada que la plantilla tenga activa ese
- * día para que haya alguien atendiendo).
- *
- *  - Lunes:     15 · 16 · 16:40 · 17:20 · 18 · 18:40 · 20
- *  - Martes:    8 · 9 · 10 · 11
- *  - Miércoles: 9 · 9:40 · 10:20 · 11   ·   15 · 16 · 16:40 · 17:20 · 18 · 18:40 · 20
- *  - Jueves:    8 · 9 · 10 · 11
- *  - Viernes:   9 · 9:40 · 10:20 · 11
- */
-export const FIRST_TIME_SLOTS_BY_DAY: Record<number, string[]> = {
-  1: ["15:00", "16:00", "16:40", "17:20", "18:00", "18:40", "20:00"],
-  2: ["08:00", "09:00", "10:00", "11:00"],
-  3: [
-    "09:00", "09:40", "10:20", "11:00",
-    "15:00", "16:00", "16:40", "17:20", "18:00", "18:40", "20:00",
-  ],
-  4: ["08:00", "09:00", "10:00", "11:00"],
-  5: ["09:00", "09:40", "10:20", "11:00"],
-};
-
-/** Servicios (slug estable) que usan la grilla de primer turno dedicada. */
-export const FIRST_TIME_SLOT_SLUGS = ["rehab", "gym"] as readonly string[];
+// NOTA: los DÍAS + HORARIOS del primer turno YA NO viven en el código. Son
+// editables desde /admin/plantillas y se guardan en la tabla `first_time_slots`
+// (ver first-time-slot.service.ts). Este módulo solo define QUÉ servicios tienen
+// regla de primer turno y sus mensajes; la grilla de horarios es dato de la base.
 
 /**
  * Servicios con regla de primer turno. IMPORTANTE: la clave es el `slug`
@@ -147,43 +122,7 @@ export function getFirstTimeRule(slug: string | null | undefined): FirstTimeRule
   return FIRST_TIME_RULES[slug] ?? null;
 }
 
-// ── Grilla explícita de primer turno (días + horarios dedicados de 40 min) ────
-
-/** ¿El servicio usa la grilla de primer turno dedicada? */
-export function isFirstTimeSlotService(slug: string | null | undefined): boolean {
-  return Boolean(slug) && FIRST_TIME_SLOT_SLUGS.includes(slug as string);
-}
-
-/**
- * Horarios de inicio ("HH:MM") del primer turno para un día de la semana, o `[]`
- * si el servicio no usa la grilla o el día no tiene horarios. Unión única de la
- * lista explícita de ese día.
- */
-export function firstTimeSlotStartsForDay(
-  slug: string | null | undefined,
-  dayOfWeek: number,
-): string[] {
-  if (!isFirstTimeSlotService(slug)) return [];
-  return FIRST_TIME_SLOTS_BY_DAY[dayOfWeek] ?? [];
-}
-
-/** ¿`startTime` ("HH:MM") es un horario de primer turno válido ese día? */
-export function isFirstTimeSlotStart(
-  slug: string | null | undefined,
-  dayOfWeek: number,
-  startTime: string,
-): boolean {
-  return firstTimeSlotStartsForDay(slug, dayOfWeek).includes(startTime);
-}
-
-/** ¿El día de la semana admite el primer turno para esa regla? */
-export function isFirstTimeDayAllowed(
-  rule: FirstTimeRule | null | undefined,
-  dayOfWeek: number,
-): boolean {
-  if (!rule) return false;
-  return firstTimeSlotStartsForDay(rule.slug, dayOfWeek).length > 0;
-}
+// ── Helpers de horario del primer turno ──────────────────────────────────────
 
 function minutesToHM(mins: number): string {
   const h = Math.floor(mins / 60);

@@ -39,6 +39,7 @@ model Service {
   payments              Payment[]
   professionalServices  ProfessionalService[]
   blocks                Block[]
+  firstTimeSlots        FirstTimeSlot[]
 
   @@map("services")
 }
@@ -141,6 +142,26 @@ model SlotTemplate {
   service        Service?      @relation(fields: [serviceId], references: [id], onDelete: SetNull)
 
   @@map("slot_templates")
+}
+
+/// Grilla de PRIMER turno (turnos individuales dedicados) por servicio: define
+/// los días + horarios en los que un primerizo puede sacar su primer turno. Es
+/// editable desde /admin/plantillas (única fuente de verdad de los horarios de
+/// primer turno; reemplaza la lista que antes vivía en el código).
+model FirstTimeSlot {
+  id              String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  serviceId       String   @map("service_id") @db.Uuid
+  dayOfWeek       Int      @map("day_of_week")
+  startTime       DateTime @map("start_time") @db.Time(6)
+  durationMinutes Int      @default(40) @map("duration_minutes")
+  active          Boolean  @default(true)
+  createdAt       DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt       DateTime @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(6)
+  service         Service  @relation(fields: [serviceId], references: [id], onDelete: Cascade)
+
+  @@unique([serviceId, dayOfWeek, startTime])
+  @@index([serviceId], map: "idx_first_time_slots_service")
+  @@map("first_time_slots")
 }
 
 /// Franja concreta de un día, con capacidad y cupos ocupados (booked_count).

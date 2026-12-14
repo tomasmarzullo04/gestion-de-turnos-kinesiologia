@@ -11,12 +11,10 @@ import {
 import {
   FIRST_TIME_RULE_SLUGS,
   firstTimeBlockedMessage,
-  firstTimeSlotEnd,
-  firstTimeSlotStartsForDay,
   getFirstTimeRule,
   isFirstTimeDateBlocked,
-  isFirstTimeSlotStart,
 } from "@/lib/first-time-rule";
+import { firstTimeSlotService } from "@/server/services/first-time-slot.service";
 import { BOOKING_CONFIG } from "@/lib/booking-config";
 import { parseLocalDateKey, toLocalDateKey } from "@/lib/datetime";
 import { prisma } from "@/lib/db";
@@ -264,7 +262,7 @@ export const bookingService = {
     const rule = getFirstTimeRule(slot.service_slug);
     if (rule && slot.service_id) {
       const cleared = await this.hasClearedFirstTime(userId, rule.slug);
-      if (!cleared && !isFirstTimeSlotStart(rule.slug, slot.dow, slot.start_time)) {
+      if (!cleared && !(await firstTimeSlotService.isAllowed(slot.service_id, slot.dow, slot.start_time))) {
         throw new BusinessError(rule.message);
       }
     }
@@ -644,6 +642,9 @@ export const bookingService = {
           (b.time_to === null || startTime < b.time_to),
       );
 
+    // Grilla configurada (editable desde /admin/plantillas): dow → [{start,end}].
+    const grid = await firstTimeSlotService.getGrid(serviceId);
+
     const today = parseLocalDateKey(toLocalDateKey(new Date()));
     const out: {
       date: string;
@@ -658,11 +659,11 @@ export const bookingService = {
       const dow = d.getDay();
 
       const turnos: { startTime: string; endTime: string; available: boolean }[] = [];
-      for (const start of firstTimeSlotStartsForDay(slug, dow)) {
+      for (const { start, end } of grid.get(dow) ?? []) {
         if (dateKey === nowKey && start <= nowHm) continue;
         turnos.push({
           startTime: start,
-          endTime: firstTimeSlotEnd(start),
+          endTime: end,
           available: !taken.has(`${dateKey}|${start}`) && !isBlockedTurno(dateKey, start),
         });
       }
@@ -720,10 +721,13 @@ export const bookingService = {
     }
 
     const day = parseLocalDateKey(date);
-    // El horario debe estar en la lista explícita de primer turno de ese día.
-    if (!isFirstTimeSlotStart(slug, day.getDay(), startTime)) {
+    // El horario debe existir en la grilla configurada del servicio para ese día
+    // (fuente de verdad: tabla first_time_slots, editable desde /admin/plantillas).
+    const match = await firstTimeSlotService.getSlot(serviceId, day.getDay(), startTime);
+    if (!match) {
       throw new BusinessError("Ese horario no es un turno válido para tu primer turno.");
     }
+    const endTime = match.end;
 
     // Bloqueos de la tabla `blocks`. Este flujo es SIEMPRE de un primerizo, así
     // que tanto un bloqueo TOTAL como uno de PRIMER turno (FIRST_TIME) impiden
@@ -737,8 +741,6 @@ export const bookingService = {
         "Esa franja no está disponible para tu primer turno. Probá con otro horario.",
       );
     }
-
-    const endTime = firstTimeSlotEnd(startTime);
 
     const fut = await prisma.$queryRaw<{ ok: boolean }[]>`
       SELECT ((${date}::date + ${startTime}::time) AT TIME ZONE ${TIMEZONE}) > now() AS ok
@@ -838,17 +840,18 @@ export const bookingService = {
     const rule = getFirstTimeRule(svc[0]?.slug);
     const cleared = rule ? await this.hasClearedFirstTime(userId, rule.slug) : true;
 
-    // Primer turno NO puede ser un turno fijo (serie): el primer turno es
-    // individual (flujo de 40 min / franja horaria con tope de 1 primerizo). Si
-    // se permitiera acá, un primerizo entraría a slots normales por `book_slot`
-    // salteando ese tope. Debe sacarlo desde "Turno único"; recién cuando asista
+    // Grilla de primer turno del servicio (editable desde /admin/plantillas).
+    // Solo hace falta si el paciente es primerizo de un servicio con regla.
+    const firstTimeGrid =
+      rule && !cleared ? await firstTimeSlotService.getGrid(serviceId) : null;
+
     // Primer turno dentro de una serie: el PRIMER turno del paciente (si es
     // primerizo y el servicio tiene regla) debe respetar el tope de 1 primerizo
     // por horario. Más abajo, la PRIMERA fecha que se reserva de un primerizo pasa
     // por `book_slot_first_time` (cupo + tope + marca is_first_time); las
     // siguientes son turnos recurrentes normales. Así el primerizo PUEDE sacar
-    // turno fijo, pero el primer día tiene que caer en una franja sin otro
-    // primerizo (si no, esa fecha se reporta y se prueba la siguiente).
+    // turno fijo, pero el primer día tiene que caer en un horario de la grilla de
+    // primer turno (si no, esa fecha se reporta y se prueba la siguiente).
 
     const recurrenceId = randomUUID();
     const days = new Set(daysOfWeek);
@@ -885,7 +888,10 @@ export const bookingService = {
 
       // El primer turno debe caer en un horario de la grilla de primer turno de
       // ese día. Fuera de eso, esa fecha no sirve como primer turno (se omite).
-      if (isFirstTurnAttempt && !isFirstTimeSlotStart(rule!.slug, slot.dow, startTime)) {
+      if (
+        isFirstTurnAttempt &&
+        !(firstTimeGrid?.get(slot.dow)?.some((x) => x.start === startTime) ?? false)
+      ) {
         results.push({ date: dateKey, startTime, endTime: slot.end_time, status: "rehab_window" });
         continue;
       }

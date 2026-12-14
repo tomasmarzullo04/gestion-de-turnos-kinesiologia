@@ -30,11 +30,10 @@ import { Card, CardContent } from "@/components/ui/card";
 import { Label } from "@/components/ui/label";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Textarea } from "@/components/ui/textarea";
-import { formatDateKey, parseLocalDateKey } from "@/lib/datetime";
+import { formatDateKey } from "@/lib/datetime";
 import {
   getFirstTimeRule,
   isFirstTimeDateBlocked,
-  isFirstTimeDayAllowed,
   usesIndividualFirstTime,
 } from "@/lib/first-time-rule";
 import { cn } from "@/lib/utils";
@@ -141,13 +140,9 @@ export function BookingFlow({
   const filteredDays = React.useMemo(() => {
     if (!firstTimeRule) return days;
     const slug = selectedService?.slug;
-    return days.filter((day) => {
-      const dow = parseLocalDateKey(day.date).getDay();
-      // Se muestra el día si tiene horarios de primer turno en la grilla.
-      if (!isFirstTimeDayAllowed(firstTimeRule, dow)) return false;
-      if (slug && isFirstTimeDateBlocked(slug, day.date)) return false;
-      return true;
-    });
+    // El primer turno se reserva por la grilla dedicada; acá solo se ocultan los
+    // días con fecha bloqueada para el primer turno (defensa de borde).
+    return days.filter((day) => !(slug && isFirstTimeDateBlocked(slug, day.date)));
   }, [days, firstTimeRule, selectedService]);
 
   // ── Filtrado de slots por la ventana del primer turno ──────────────────
