@@ -1,5 +1,5 @@
-import { Activity, ArrowUpRight, Dumbbell, Heart, Sparkles, Wind } from "lucide-react";
-import { Reveal, Tilt } from "@/components/landing/motion";
+import { Activity, Dumbbell, Heart, Sparkles, Wind } from "lucide-react";
+import { Reveal } from "@/components/landing/motion";
 
 /**
  * SERVICIOS — sistema compacto de módulos editoriales (sin fotos: las imágenes
@@ -65,28 +65,22 @@ export function Services() {
           </p>
         </Reveal>
 
-        <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-6">
+        <div className="grid gap-x-8 gap-y-8 sm:grid-cols-2 lg:grid-cols-3 lg:gap-y-12">
           {SERVICES.map((s, i) => (
-            <Reveal key={s.title} delay={i * 70} className={s.span}>
-              <Tilt
-                max={6}
-                className="group relative h-full overflow-hidden rounded-2xl border border-white/10 bg-white/[0.03] p-4 transition-colors duration-300 hover:border-secondary/50 sm:p-6"
-              >
-                <span className="absolute right-4 top-4 font-display text-xl font-bold leading-none text-white/10 transition-colors group-hover:text-secondary/20 sm:text-2xl">
-                  {s.n}
+            <Reveal key={s.title} delay={i * 70} className="group border-t border-white/10 pt-6">
+              <div className="flex items-start gap-4">
+                <span className="inline-flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-white/5 text-secondary ring-1 ring-inset ring-white/10 transition-colors group-hover:bg-secondary group-hover:text-secondary-foreground">
+                  <s.icon className="h-5 w-5" />
                 </span>
-                <div className="flex items-start gap-4 sm:block">
-                  <span className="inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-white/5 text-secondary ring-1 ring-inset ring-white/10 transition-colors group-hover:bg-secondary group-hover:text-secondary-foreground sm:mb-5 sm:h-11 sm:w-11">
-                    <s.icon className="h-5 w-5" />
-                  </span>
-                  <div className="min-w-0 flex-1">
-                    <h3 className="pr-7 font-display text-base font-bold uppercase tracking-wide sm:text-lg">{s.title}</h3>
-                    <p className="mt-0.5 text-sm font-medium text-secondary/90">{s.subtitle}</p>
-                    <p className="mt-2 text-sm leading-relaxed text-white/55">{s.description}</p>
-                    <ArrowUpRight className="mt-4 hidden h-5 w-5 text-white/25 transition-all duration-300 group-hover:translate-x-0.5 group-hover:-translate-y-0.5 group-hover:text-secondary sm:block" />
+                <div className="min-w-0 flex-1">
+                  <div className="flex items-center justify-between gap-2">
+                    <h3 className="font-display text-lg font-bold uppercase tracking-wide">{s.title}</h3>
+                    <span className="font-display text-base font-bold leading-none text-white/15">{s.n}</span>
                   </div>
+                  <p className="mt-0.5 text-sm font-medium text-secondary/90">{s.subtitle}</p>
+                  <p className="mt-2 text-sm leading-relaxed text-white/55">{s.description}</p>
                 </div>
-              </Tilt>
+              </div>
             </Reveal>
           ))}
         </div>
